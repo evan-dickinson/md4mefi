@@ -59,7 +59,7 @@
         ***Bold Italic***
         """,
         """
-        <strong><em>Bold Italic</em></strong>
+        <em><strong>Bold Italic</strong></em>
         """
 
     QUnit.test 'para with embedded small tag', (test) ->
