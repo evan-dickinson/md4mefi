@@ -33,7 +33,8 @@ contentScripts = [
 backgroundScripts = [
   'node_modules/marked/lib/marked.umd.js'
   'lib/md4mefi.js'
-  'lib/receive-message.js' 
+  'lib/save-restore.js'
+  'lib/receive-message.js'
 ]
 
 allScripts = []
@@ -45,17 +46,15 @@ copyJson = (srcFilename, destFilename, fields, callback) ->
   srcPackageJson = require(srcFilename)
   destPackageJson = require(destFilename)
 
-  # It turns out that we don't need to copy the dependencies into
-  # Firefox's package.json
   for fieldName in fields
     destPackageJson[fieldName] = srcPackageJson[fieldName]
 
   fs.writeFile destFilename,
-    JSON.stringify(destPackageJson, null, 2), 
+    JSON.stringify(destPackageJson, null, 2),
     callback
 
-stripPaths = (paths) -> 
-  paths.map (filePath) -> 
+stripPaths = (paths) ->
+  paths.map (filePath) ->
     if typeof filePath == 'string'
       path.basename(filePath)
     else
@@ -67,16 +66,11 @@ clean = (cb) ->
   del [
     '.sass-cache'
     'chrome/*.{js,png,css,css.map}'
-    'firefox/data/'
-    'firefox/lib/'
-    'firefox/node_modules'
-    'firefox/bootstrap.js'
-    'firefox/install.rdf'
-    'firefox/*.xpi'
-    'safari/md4mefi.safariextz'
-    'safari/md4mefi.safariextension/*.{js,png,css,css.map,html}'
+    'chrome.zip'
+    'firefox/*.{js,png,css,css.map}'
+    'firefox.xpi'
     'test/compiled/'
-    ]
+  ]
   cb()
 
 testCoffeescript = () ->
@@ -95,14 +89,14 @@ individualTests = (callback) ->
     if err then callback(err)
     async.each files, (filename, cb) ->
       filename = path.basename filename
-      mustacheData = 
+      mustacheData =
         scriptFiles: [
           scriptFilename: filename
         ]
       gulp.src('./test/test-template.mustache')
         .pipe mustache mustacheData
         .pipe rename filename.replace(/js$/, 'html')
-        .pipe gulp.dest './test/compiled/' 
+        .pipe gulp.dest './test/compiled/'
     ,
       callback
 
@@ -114,64 +108,36 @@ allTests = (callback) ->
       .map (filename) -> { scriptFilename: filename }
 
     gulp.src('./test/test-template.mustache')
-      .pipe mustache 
+      .pipe mustache
         scriptFiles: scriptFiles
       .pipe rename 'all-tests.html'
-      .pipe gulp.dest './test/compiled/' 
+      .pipe gulp.dest './test/compiled/'
     callback()
 
 jsLint = () ->
   return gulp.src 'lib/*.js'
     .pipe jshint
+      esversion: 8
+
       # Suppress warnings about multi-line strings.
-      # That's an ES5 feature, so we're OK using it    
+      # That's an ES5 feature, so we're OK using it
       '-W043': true
 
       # Suppress warnings about using foo['bar'] instead of foo.bar
       # That's a thing we do in the tests.
       #
-      # To find warning codes, run grunt --verbose      
+      # To find warning codes, run grunt --verbose
       '-W069': true
     .pipe jshint.reporter 'default'
     .pipe jshint.reporter 'fail'
-
-jsSafari = () ->
-  return gulp.src allScripts
-    .pipe gulp.dest './safari/md4mefi.safariextension/'
 
 jsChrome = () ->
   return gulp.src allScripts
     .pipe gulp.dest './chrome/'
 
-# Copy JS files into place for Firefox
 jsFirefox = () ->
-  data = gulp.src [
-      'lib/save-restore.js'
-      'lib/send-message.js'
-      'lib/inject-utils.js'
-      'lib/inject.js'
-    ]
-    .pipe(gulp.dest('./firefox/data/'))
-
-  # Copy the node modules that Firefox will need.
-  modules = gulp.src [
-      'node_modules/jquery/**'
-      'node_modules/jquery.selection/**'
-      'node_modules/jquery-color/**'
-      'node_modules/marked/**'
-    ],
-    base: './node_modules'
-  .pipe gulp.dest './firefox/node_modules'
-
-  lib = gulp.src [
-      'lib/firefox-main.js'
-      'node_modules/marked/lib/marked.umd.js'
-      'lib/md4mefi.js'
-      'lib/receive-message.js'
-    ]
-    .pipe(gulp.dest('./firefox/lib/'))
-
-  return mergeStream(data, modules, lib)
+  return gulp.src allScripts
+    .pipe gulp.dest './firefox/'
 
 css = () ->
   return gulp.src 'scss/md4mefi.scss'
@@ -182,42 +148,29 @@ css = () ->
     .pipe(sass())
     .pipe(autoprefixer('last 2 versions'))
     .pipe(gulp.dest('chrome/'))
-    .pipe(gulp.dest('safari/md4mefi.safariextension/'))
-    .pipe(gulp.dest('firefox/data'))
+    .pipe(gulp.dest('firefox/'))
 
 icon = (done) ->
   stream1 = gulp.src 'icon/markdown-mark_48x48.png'
-    # Capitalize for Safari
-    .pipe rename 'Icon.png'
-    .pipe gulp.dest 'safari/md4mefi.safariextension/'
-    # Lower case for other browsers
     .pipe rename 'icon.png'
-    .pipe gulp.dest 'firefox/data/'
     .pipe gulp.dest 'chrome/'
+    .pipe gulp.dest 'firefox/'
 
   stream2 = gulp.src 'icon/markdown-mark_64x64.png'
-    .pipe rename 'Icon-64.png'
-    .pipe gulp.dest 'safari/md4mefi.safariextension/'
     .pipe rename 'icon-64.png'
-    .pipe gulp.dest 'firefox/data/'
     .pipe gulp.dest 'chrome/'
+    .pipe gulp.dest 'firefox/'
 
   stream3 = gulp.src 'icon/markdown-mark_128x128.png'
     .pipe rename 'icon-128.png'
     .pipe gulp.dest 'chrome/'
+    .pipe gulp.dest 'firefox/'
 
   merged = mergeStream(stream1, stream2, stream3)
   merged.on 'end', done
   return merged
 
-firefoxJson = (callback) ->
-  copyJson './package.json',
-    './firefox/package.json',
-    ['author', 'description', 'homepage', 'license', 
-    'name', 'version'],
-    callback
-
-# Updated chrome-json task to use manifest v3 format
+# Chrome / Safari Manifest V3 build (uses background.service_worker)
 chromeJson = (callback) ->
   async.series [
     (cb) -> copyJson './package.json',
@@ -225,14 +178,12 @@ chromeJson = (callback) ->
       ['version'],
       cb
 
-    (cb) -> 
-      # Clear require cache to get fresh manifest
+    (cb) ->
       manifestPath = path.resolve('./chrome/manifest.json')
       delete require.cache[manifestPath]
-      
+
       manifest = require('./chrome/manifest.json')
-      
-      # For Manifest V3, we need to handle background scripts differently
+
       # Create a service worker that imports all the background scripts
       backgroundContent = '''
 // Service workers don't have window object, so we create a compatibility layer
@@ -241,29 +192,56 @@ self.window = self;
 // Import all background scripts
 
 '''
-      
+
       for script in backgroundScripts
         scriptName = path.basename(script)
         backgroundContent += "importScripts('#{scriptName}');\n"
-      
-      # Write the background service worker
+
       fs.writeFileSync './chrome/background.js', backgroundContent
-      
-      # Update manifest to use service worker instead of scripts array
+
       manifest.background = { service_worker: 'background.js' }
       manifest.manifest_version = 3
-      
-      # Update content scripts paths
+
       if manifest.content_scripts and manifest.content_scripts[0] and manifest.content_scripts[0].js
         manifest.content_scripts[0].js = stripPaths(contentScripts)
       else
         console.log 'Warning: content_scripts not found in manifest'
-      
-      # Add host permissions for manifest v3
+
       if manifest.content_scripts and manifest.content_scripts[0] and manifest.content_scripts[0].matches
         manifest.host_permissions = manifest.content_scripts[0].matches
-      
+
       fs.writeFile './chrome/manifest.json',
+        JSON.stringify(manifest, null, 2),
+        cb
+
+  ], callback
+
+# Firefox Manifest V3 build (uses background.scripts)
+firefoxJson = (callback) ->
+  async.series [
+    (cb) -> copyJson './package.json',
+      './firefox/manifest.json',
+      ['version'],
+      cb
+
+    (cb) ->
+      manifestPath = path.resolve('./firefox/manifest.json')
+      delete require.cache[manifestPath]
+
+      manifest = require('./firefox/manifest.json')
+
+      manifest.background = { scripts: stripPaths(backgroundScripts) }
+      manifest.manifest_version = 3
+
+      if manifest.content_scripts and manifest.content_scripts[0] and manifest.content_scripts[0].js
+        manifest.content_scripts[0].js = stripPaths(contentScripts)
+      else
+        console.log 'Warning: content_scripts not found in manifest'
+
+      if manifest.content_scripts and manifest.content_scripts[0] and manifest.content_scripts[0].matches
+        manifest.host_permissions = manifest.content_scripts[0].matches
+
+      fs.writeFile './firefox/manifest.json',
         JSON.stringify(manifest, null, 2),
         cb
 
@@ -274,17 +252,25 @@ chromeZip = () ->
     .pipe zip('chrome.zip')
     .pipe gulp.dest('.')
 
+firefoxZip = () ->
+  return gulp.src 'firefox/*'
+    .pipe zip('firefox.xpi')
+    .pipe gulp.dest('.')
+
 # Composite tasks
 test = gulp.series(testCoffeescript, gulp.parallel(individualTests, allTests))
 common = gulp.parallel(css, jsLint, icon)
-firefox = gulp.series(common, jsFirefox, firefoxJson)
 chrome = gulp.series(common, jsChrome, chromeJson, chromeZip)
-defaultTask = gulp.parallel(firefox, chrome)
+firefox = gulp.series(common, jsFirefox, firefoxJson, firefoxZip)
+defaultTask = gulp.series(common, gulp.parallel(
+  gulp.series(jsChrome, chromeJson, chromeZip),
+  gulp.series(jsFirefox, firefoxJson, firefoxZip)
+))
 
 watchTask = () ->
   gulp.watch ['test/*.coffee', 'test/*.mustache'], test
   gulp.watch 'scss/*.scss', css
-  gulp.watch 'lib/*.js', gulp.parallel(jsSafari, jsChrome, jsFirefox)
+  gulp.watch 'lib/*.js', gulp.parallel(jsChrome, jsFirefox)
 
 # Export tasks
 gulp.task 'clean', clean
@@ -293,12 +279,12 @@ gulp.task 'individual-tests', gulp.series(testCoffeescript, individualTests)
 gulp.task 'all-tests', gulp.series(testCoffeescript, allTests)
 gulp.task 'test', test
 gulp.task 'js-lint', jsLint
-gulp.task 'js-safari', jsSafari
 gulp.task 'js-chrome', jsChrome
 gulp.task 'js-firefox', jsFirefox
 gulp.task 'css', css
 gulp.task 'icon', icon
 gulp.task 'firefox-json', firefoxJson
+gulp.task 'firefox-zip', firefoxZip
 gulp.task 'chrome-json', chromeJson
 gulp.task 'chrome-zip', chromeZip
 gulp.task 'common', common

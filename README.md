@@ -8,7 +8,7 @@ If you just want to use the plugin, see the link above. If you want to change th
 
 You'll need to install [npm][], [bower][], and [gulp][] first. Run `npm install` and `npx bower install` to install the dependencies. After that, run `npx gulp default` to build the extensions. (There's also `npx gulp watch` to rebuild automatically.)
 
-Cross-platform source code is in the lib directory (this is most of the code), with a little bit of browser-specific code in the firefox and safari directories.
+Cross-platform Manifest V3 source code lives in the `lib/` directory, with browser-specific `manifest.json` metadata in `chrome/` (also used for Safari via `xcrun safari-web-extension-converter chrome/`) and `firefox/`.
 
 Most of the packages are installed through npm. We use bower for [qunit][], because the qunit that comes with npm doesn't include CSS files.
 

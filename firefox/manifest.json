@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "Markdown for MeFi",
+  "description": "Use Markdown when writing on MetaFilter.",
+  "version": "0.3.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "jid1-vxaOKtbzwXQ4XQ@jetpack",
+      "strict_min_version": "109.0"
+    }
+  },
+  "icons": {
+    "48": "icon.png",
+    "64": "icon-64.png",
+    "128": "icon-128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.metafilter.com/*"
+      ],
+      "css": [
+        "md4mefi.css"
+      ],
+      "js": [
+        "jquery.js",
+        "jquery.selection.js",
+        "jquery.color.js",
+        "save-restore.js",
+        "send-message.js",
+        "inject-utils.js",
+        "inject.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "scripts": [
+      "marked.umd.js",
+      "md4mefi.js",
+      "save-restore.js",
+      "receive-message.js"
+    ]
+  },
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "*://*.metafilter.com/*"
+  ]
+}
