@@ -572,6 +572,176 @@
 
     # There are many other possibilities, but I don't think we need to test them all...
 
+  #####################
+  #
+  # Recent posts Markdown cache (for editing within 5 minutes)
+  #
+  QUnit.test 'identify edit pages', (test) ->
+    test.expect 4
+    test.strictEqual(saveRestore.isEditPage('/edit-comment.mefi'), true)
+    test.strictEqual(saveRestore.isEditPage('/contribute/edit-comment.mefi?comment_id=123'), true)
+    test.strictEqual(saveRestore.isEditPage('/edit-comment.cfm#top'), true)
+    test.strictEqual(saveRestore.isEditPage('/12345/Some-Thread'), false)
+
+  QUnit.test 'save and find recent markdown for editing', (test) ->
+    test.expect 4
+    localStorage = makeSessionStorage()
+    now = 1000000
+
+    saveRestore.saveRecentMarkdown
+      htmlText: 'This is <em>italic</em> and <strong>bold</strong>.'
+      mdText: 'This is *italic* and **bold**.'
+      localStorage: localStorage
+      now: now
+
+    found = saveRestore.findRecentMarkdown
+      htmlText: 'This is <em>italic</em> and <strong>bold</strong>.'
+      localStorage: localStorage
+      now: now + 60 * 1000
+    test.strictEqual(found, 'This is *italic* and **bold**.', 'exact HTML match restores Markdown')
+
+    foundNormalized = saveRestore.findRecentMarkdown
+      htmlText: "  This is <em>italic</em> and <strong>bold</strong>.\r\n"
+      localStorage: localStorage
+      now: now + 60 * 1000
+    test.strictEqual(foundNormalized, 'This is *italic* and **bold**.', 'normalized whitespace/CRLF match restores Markdown')
+
+    notFound = saveRestore.findRecentMarkdown
+      htmlText: 'Some other comment HTML'
+      localStorage: localStorage
+      now: now + 60 * 1000
+    test.strictEqual(notFound, null, 'non-matching HTML returns null')
+
+    # Updating on edit replaces old HTML with new HTML
+    saveRestore.saveRecentMarkdown
+      htmlText: 'This is <em>edited</em>.'
+      mdText: 'This is *edited*.'
+      previousHtmlText: 'This is <em>italic</em> and <strong>bold</strong>.'
+      localStorage: localStorage
+      now: now + 120 * 1000
+
+    foundEdited = saveRestore.findRecentMarkdown
+      htmlText: 'This is <em>edited</em>.'
+      localStorage: localStorage
+      now: now + 180 * 1000
+    test.strictEqual(foundEdited, 'This is *edited*.', 'subsequent edit finds updated Markdown')
+
+  QUnit.test 'prune cached markdown older than 5 minutes', (test) ->
+    test.expect 5
+    localStorage = makeSessionStorage()
+    fiveMin = saveRestore.getRecentPostsTtlMs()
+    t0 = 1000000
+
+    saveRestore.saveRecentMarkdown
+      htmlText: 'Old comment'
+      mdText: '**Old** comment'
+      localStorage: localStorage
+      now: t0
+
+    # At exactly 5 minutes, still valid
+    test.strictEqual(
+      saveRestore.findRecentMarkdown
+        htmlText: 'Old comment'
+        localStorage: localStorage
+        now: t0 + fiveMin
+      '**Old** comment'
+      'record at exactly 5 minutes is still available'
+    )
+
+    # Posting a new message after > 5 minutes deletes the expired record
+    saveRestore.saveRecentMarkdown
+      htmlText: 'New comment'
+      mdText: '**New** comment'
+      localStorage: localStorage
+      now: t0 + fiveMin + 1
+
+    test.strictEqual(
+      saveRestore.findRecentMarkdown
+        htmlText: 'Old comment'
+        localStorage: localStorage
+        now: t0 + fiveMin + 1
+      null
+      'expired record was pruned when posting new message'
+    )
+    test.strictEqual(
+      saveRestore.findRecentMarkdown
+        htmlText: 'New comment'
+        localStorage: localStorage
+        now: t0 + fiveMin + 1
+      '**New** comment'
+      'fresh record is retained'
+    )
+
+    # After the new record also expires, pruning removes the storage key completely
+    test.strictEqual(
+      saveRestore.findRecentMarkdown
+        htmlText: 'New comment'
+        localStorage: localStorage
+        now: t0 + (2 * fiveMin) + 2
+      null
+      'expired record is not returned on edit'
+    )
+    test.strictEqual(localStorage.length, 0, 'storage key is removed when all records expire')
+
+  QUnit.test 'schedule next expiry time and isolate origins', (test) ->
+    test.expect 5
+    fiveMin = saveRestore.getRecentPostsTtlMs()
+    t0 = 1000000
+
+    records = []
+    records = saveRestore.upsertRecentRecord records,
+      htmlText: 'Hello'
+      mdText: '**Hello**'
+      origin: 'https://www.metafilter.com'
+      now: t0
+
+    records = saveRestore.upsertRecentRecord records,
+      htmlText: 'Hello'
+      mdText: '*Hello*'
+      origin: 'https://ask.metafilter.com'
+      now: t0 + 60000
+
+    test.strictEqual(
+      saveRestore.findMatchingRecentMarkdown(records,
+        htmlText: 'Hello'
+        origin: 'https://www.metafilter.com'
+        now: t0 + 65000
+      ).markdown
+      '**Hello**'
+      'matches record for www.metafilter.com'
+    )
+
+    test.strictEqual(
+      saveRestore.findMatchingRecentMarkdown(records,
+        htmlText: 'Hello'
+        origin: 'https://ask.metafilter.com'
+        now: t0 + 65000
+      ).markdown
+      '*Hello*'
+      'matches record for ask.metafilter.com'
+    )
+
+    # Next expiry is based on the earliest non-expired record (+1s buffer)
+    test.strictEqual(
+      saveRestore.getNextRecentExpiryTime(records, t0 + 65000)
+      t0 + fiveMin + 1000
+      'next expiry targets the earliest record'
+    )
+
+    # After the first record expires, next expiry advances to the second record
+    test.strictEqual(
+      saveRestore.getNextRecentExpiryTime(records, t0 + fiveMin + 1000)
+      t0 + 60000 + fiveMin + 1000
+      'next expiry advances after earliest record expires'
+    )
+
+    # After all records expire, no alarm is needed
+    test.strictEqual(
+      saveRestore.getNextRecentExpiryTime(records, t0 + 60000 + fiveMin + 1000)
+      null
+      'returns null when no fresh records remain'
+    )
+
 
 
   # Tests to write:

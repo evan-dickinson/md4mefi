@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "gulp chrome",
+    "build": "gulp default",
+    "build:chrome": "gulp chrome",
+    "build:firefox": "gulp firefox",
     "clean": "gulp clean"
   },
   "author": "Evan Dickinson",

@@ -5,32 +5,13 @@ bower_components/
 
 .DS_Store
 
-safari/md4mefi.safariextension/global.html
-safari/md4mefi.safariextension/*.js
-safari/md4mefi.safariextension/*.css
-safari/md4mefi.safariextension/*.css.map
-safari/md4mefi.safariextension/*.png
-safari/md4mefi.safariextz
-
-# These are generated from other JS files
-firefox/data/
-firefox/lib/
-firefox/bootstrap.js
-firefox/install.rdf
-
-
-# I'm just not sure what I want to do with this yet
-firefox/test/
-
-# Profile used when testing Firefox
-firefox/.profile/
-
-# The resulting extension
-firefox/md4mefi.xpi
-firefox/*.xpi
-
+# Generated extension build artifacts
 chrome/*.js
 chrome/*.css
 chrome/*.png
-
 chrome.zip
+
+firefox/*.js
+firefox/*.css
+firefox/*.png
+firefox.xpi

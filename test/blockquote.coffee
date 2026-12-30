@@ -197,17 +197,15 @@
       """,
       """
       <blockquote>
-      &quot;I am,&quot; I said.
+      "I am," I said.
       </blockquote>
       """
 
   QUnit.test 'double quotes in a single-line html blockquote', (test) ->
     testOneMarkdownText test,
       """<blockquote>"I am," I said.</blockquote>""",
-      """<blockquote>&quot;I am,&quot; I said.</blockquote>"""
+      """<blockquote>"I am," I said.</blockquote>"""
 
-  # Marked: Converts to named entity. OK, but I'd rather it give the
-  # raw ampersand, for cases where we fall back to plain HTML.
   QUnit.test 'ampersand in an html blockquote', (test) ->
     testOneMarkdownText test,
       """
@@ -217,7 +215,7 @@
       """,
       """
       <blockquote>
-      Pork &amp; beans
+      Pork & beans
       </blockquote>
       """
 )()
